@@ -30,14 +30,19 @@ from ironic_python_agent import version
 CONF = cfg.CONF
 LOG = log.getLogger(__name__)
 
-# TODO(TheJulia): This should be increased at some point.
-MIN_IRONIC_VERSION = (1, 31)
 AGENT_VERSION_IRONIC_VERSION = (1, 36)
 AGENT_TOKEN_IRONIC_VERSION = (1, 62)
 AGENT_VERIFY_CA_IRONIC_VERSION = (1, 68)
 # NOTE(dtantsur): change this constant every time you add support for more
 # versions to ensure that we send the highest version we know about.
 MAX_KNOWN_VERSION = AGENT_VERIFY_CA_IRONIC_VERSION
+# NOTE(cid): minimum API version the agent requires, also used as the
+# fallback when version discovery fails. The agent is supported with
+# ironic releases one older, the same and one newer, and all of them
+# provide it. Version 1.62 is needed to receive the agent token used
+# in secure heartbeats; raise this, and its unit test, when the agent
+# requires newer features.
+MIN_IRONIC_VERSION = AGENT_TOKEN_IRONIC_VERSION
 
 CONNECT_EXCEPTIONS = (requests.exceptions.Timeout,
                       requests.exceptions.ConnectTimeout,
@@ -133,6 +138,8 @@ class APIClient(object):
             self._ironic_api_version = (int(version[0]), int(version[1]))
             return self._ironic_api_version
         except Exception:
+            # NOTE(cid): the fallback is deliberately not cached so that
+            # transient discovery failures are retried on the next lookup.
             LOG.exception("An error occurred while attempting to discover "
                           "the available Ironic API versions, falling "
                           "back to using version %s",

@@ -588,3 +588,69 @@ class TestBaseIronicPythonAgent(base.IronicAgentTest):
     def test_get_agent_url_protocol(self):
         url = self.api_client._get_agent_url(('1:2::3:4', '9999'), 'https')
         self.assertEqual('https://[1:2::3:4]:9999', url)
+
+    def test_get_ironic_api_version_error_not_cached(self):
+        """A failed version discovery is not cached and gets retried."""
+        self.api_client._ironic_api_version = None
+        response = FakeResponse(status_code=200, content={
+            "default_version": {
+                "id": "v1",
+                "links": [
+                    {"href": "http://127.0.0.1:6385/v1/", "rel": "self"}
+                ],
+                "min_version": "1.1",
+                "status": "CURRENT",
+                "version": "1.68"
+            }
+        })
+        self.api_client.session.request = mock.Mock()
+        self.api_client.session.request.side_effect = [
+            Exception("Boom"), response]
+
+        # Discovery fails, but the failure is not cached: the next
+        # attempt retries and recovers on its own.
+        self.assertEqual(ironic_api_client.MIN_IRONIC_VERSION,
+                         self.api_client._get_ironic_api_version())
+        self.assertIsNone(self.api_client._ironic_api_version)
+        self.assertEqual((1, 68), self.api_client._get_ironic_api_version())
+        self.assertEqual((1, 68), self.api_client._ironic_api_version)
+
+    def test_min_ironic_version_supports_agent_token(self):
+        # The fallback must support everything the agent requires,
+        # e.g. agent tokens for secure heartbeats.
+        self.assertGreaterEqual(
+            ironic_api_client.MIN_IRONIC_VERSION,
+            ironic_api_client.AGENT_TOKEN_IRONIC_VERSION)
+
+    def test_do_lookup_with_fallback_version(self):
+        """Lookup proceeds with the fallback version on discovery failure."""
+        self.api_client._ironic_api_version = None
+        content = {
+            'node': {
+                'uuid': 'deadbeef-dabb-ad00-b105-f00d00bab10c'
+            },
+            'config': {
+                'heartbeat_timeout': 300,
+                'agent_token_required': True,
+                'agent_token': 'a' * 32
+            }
+        }
+        response = FakeResponse(status_code=200, content=content)
+
+        # The first request is version discovery and fails; the lookup
+        # then proceeds with the fallback version.
+        self.api_client.session.request = mock.Mock()
+        self.api_client.session.request.side_effect = [
+            Exception("Boom"), response]
+
+        result = self.api_client._do_lookup(
+            hardware_info=self.hardware_info,
+            node_uuid=None)
+
+        self.assertEqual(content, result)
+        # The lookup is sent with the fallback version, which supports
+        # agent tokens.
+        headers = self.api_client.session.request.call_args[1]['headers']
+        self.assertEqual(
+            '%d.%d' % ironic_api_client.MIN_IRONIC_VERSION,
+            headers['X-OpenStack-Ironic-API-Version'])

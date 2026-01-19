@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    Fixes an issue where the agent lookup could succeed with incomplete
+    data when API version discovery fails: the version used as a fallback
+    is now the minimum API version required by the agent (1.62, required
+    to receive the agent token used for secure heartbeats) instead of the
+    ancient 1.31. See
+    `bug 2138540 <https://bugs.launchpad.net/ironic-python-agent/+bug/2138540>`_
+    for details.
