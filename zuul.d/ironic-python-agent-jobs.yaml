@@ -44,6 +44,46 @@
         SWIFT_TEMPURL_KEY: secretkey
 
 - job:
+    name: ipa-tempest-partition-uefi-ipmi-direct-src
+    description: |
+      Deploy the published Debian root-partition image with UEFI local boot
+      using a CentOS DIB deploy ramdisk built from the IPA source under test.
+      Exercise GPT config-drive creation, preservation of prebuilt EFI assets,
+      ephemeral storage, and guest SSH without enabling GRUB installation.
+    parent: ipa-tempest-bios-ipmi-direct-src
+    vars:
+      tempest_test_regex: test_baremetal_server_ops_partition_image
+      tempest_concurrency: 1
+      devstack_localrc:
+        DEFAULT_INSTANCE_USER: debian
+        # Configure the HTTP boot directory even with Swift enabled by parent.
+        IRONIC_AGENT_IMAGE_DOWNLOAD_SOURCE: http
+        IRONIC_AUTOMATED_CLEAN_ENABLED: False
+        IRONIC_BOOT_MODE: uefi
+        IRONIC_DIB_RAMDISK_OS: centos9
+        IRONIC_ENABLED_BOOT_INTERFACES: pxe
+        IRONIC_IPXE_ENABLED: False
+        IRONIC_PARTITIONED_IMAGE_NAME: ironic-partition-debian-trixie
+        IRONIC_PARTITIONED_IMAGE_URL: https://tarballs.openstack.org/ironic/partition-image/ironic-partition-debian-trixie.qcow2
+        IRONIC_PARTITIONED_IMAGE_KERNEL_URL: https://tarballs.openstack.org/ironic/partition-image/ironic-partition-debian-trixie.vmlinuz
+        IRONIC_PARTITIONED_IMAGE_INITRD_URL: https://tarballs.openstack.org/ironic/partition-image/ironic-partition-debian-trixie.initrd
+        IRONIC_TEMPEST_WHOLE_DISK_IMAGE: False
+        IRONIC_VM_COUNT: 1
+        IRONIC_VM_EPHEMERAL_DISK: 1
+        IRONIC_VM_SPECS_DISK: 10
+
+- job:
+    name: ipa-tempest-partition-uefi-ipmi-direct-debian-src
+    description: |
+      Deploy the same published Debian root-partition image with UEFI local
+      boot using a Debian DIB deploy ramdisk built from the IPA source under
+      test. Cover Debian IPA runtime packaging separately from the guest image.
+    parent: ipa-tempest-partition-uefi-ipmi-direct-src
+    vars:
+      devstack_localrc:
+        IRONIC_DIB_RAMDISK_OS: debian
+
+- job:
     name: ipa-tempest-uefi-redfish-vmedia-src
     parent: ironic-ipa-base
     required-projects:
@@ -103,4 +143,3 @@
         IRONIC_DIB_RAMDISK_OS: "centos10"
       devstack_services:
         ir-novnc: False
-
