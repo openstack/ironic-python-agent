@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    Fixes a race in the heartbeater where a heartbeat forced while another
+    heartbeat request was in flight was lost. A command that finishes in
+    less time than the heartbeat request takes, such as most clean and
+    deploy steps, now has its result picked up by the conductor after
+    ``min_heartbeat_interval``, instead of waiting a full heartbeat interval
+    (30-60% of ``heartbeat_timeout``).
