@@ -154,6 +154,40 @@ class TestHeartbeater(ironic_agent_base.IronicAgentTest):
         self.assertEqual(26, self.heartbeater.previous_heartbeat)
 
     @mock.patch('ironic_python_agent.agent._time', autospec=True)
+    @mock.patch('random.uniform', autospec=True)
+    def test_force_heartbeat_during_heartbeat_is_kept(self, mock_uniform,
+                                                      mock_time):
+        mock_time.return_value = 100
+        mock_uniform.return_value = 0.5
+        self.mock_agent.heartbeat_timeout = 300
+        self.heartbeater.heartbeat_forced = False
+
+        # A command completes while the heartbeat request is in flight
+        self.heartbeater.api.heartbeat.side_effect = (
+            lambda **kw: self.heartbeater.force_heartbeat())
+        self.heartbeater.do_heartbeat()
+
+        self.assertTrue(self.heartbeater.heartbeat_forced)
+        self.assertEqual(150, self.heartbeater.interval)
+        mock_time.return_value = 106
+        self.assertTrue(self.heartbeater._heartbeat_expected())
+
+    @mock.patch('ironic_python_agent.agent._time', autospec=True)
+    @mock.patch('random.uniform', autospec=True)
+    def test_forced_heartbeat_is_cleared_once_sent(self, mock_uniform,
+                                                   mock_time):
+        mock_time.return_value = 100
+        mock_uniform.return_value = 0.5
+        self.mock_agent.heartbeat_timeout = 300
+        self.heartbeater.force_heartbeat()
+
+        self.heartbeater.do_heartbeat()
+
+        self.assertFalse(self.heartbeater.heartbeat_forced)
+        mock_time.return_value = 106
+        self.assertFalse(self.heartbeater._heartbeat_expected())
+
+    @mock.patch('ironic_python_agent.agent._time', autospec=True)
     def test__heartbeat_expected(self, mock_time):
 
         # initial setting

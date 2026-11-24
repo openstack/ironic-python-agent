@@ -144,6 +144,10 @@ class IronicPythonAgentHeartbeater(threading.Thread):
 
     def do_heartbeat(self):
         """Send a heartbeat to Ironic."""
+        # Clear the flag before sending, not after: a command that completes
+        # while this request is in flight calls force_heartbeat(), and that
+        # must not be overwritten when the request returns.
+        self.heartbeat_forced = False
         try:
             self.api.heartbeat(
                 uuid=self.agent.get_node_uuid(),
@@ -163,7 +167,6 @@ class IronicPythonAgentHeartbeater(threading.Thread):
                                          self.max_error_jitter_multiplier)
         else:
             LOG.debug('heartbeat successful')
-            self.heartbeat_forced = False
             self.interval = _with_jitter(self.agent.heartbeat_timeout,
                                          self.min_jitter_multiplier,
                                          self.max_jitter_multiplier)
