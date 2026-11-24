@@ -909,13 +909,19 @@ class CPUCore(encoding.SerializableComparable):
 
 class CPU(encoding.SerializableComparable):
     serializable_fields = ('model_name', 'frequency', 'count', 'architecture',
-                           'flags', 'socket_count')
+                           'flags', 'socket_count', 'thread_count')
 
     def __init__(self, model_name, frequency, count, architecture,
-                 flags=None, socket_count=None, cpus: List[CPUCore] = None):
+                 flags=None, socket_count=None, cpus: List[CPUCore] = None,
+                 thread_count=None):
         self.model_name = model_name
         self.frequency = frequency
+        # NOTE(cardoe): count is deprecated in favor of thread_count, which
+        #               has the same meaning. Default thread_count to count
+        #               so hardware managers which only provide count still
+        #               report it.
         self.count = count
+        self.thread_count = count if thread_count is None else thread_count
         self.socket_count = socket_count
         self.architecture = architecture
         self.flags = flags or []
@@ -1796,6 +1802,7 @@ class GenericHardwareManager(HardwareManager):
                 cpu_info.get('cpu mhz', "")
             ),
             count=int(cpu_info.get('cpu(s)', 0)),
+            thread_count=int(cpu_info.get('cpu(s)', 0)),
             architecture=cpu_info.get('architecture', ''),
             flags=cpu_info.get('flags', '').split(),
             socket_count=int(cpu_info.get('socket(s)', 0)),

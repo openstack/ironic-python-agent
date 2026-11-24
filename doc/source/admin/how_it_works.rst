@@ -189,7 +189,9 @@ fields:
 
 ``cpu``
     CPU information: ``model_name``, ``frequency``, ``count``,
-    ``architecture``, ``flags`` and ``socket_count``.
+    ``thread_count``, ``architecture``, ``flags`` and ``socket_count``.
+    ``count`` is deprecated in favor of ``thread_count``; both hold the
+    total number of logical CPUs (hardware threads) across all sockets.
 
 ``memory``
     RAM information: ``total`` (total size in bytes), ``physical_mb``
