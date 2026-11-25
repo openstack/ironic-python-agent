@@ -1,0 +1,13 @@
+---
+features:
+  - |
+    The ``pci-devices`` inspection collector now includes a ``device_id`` key
+    for each entry in ``pci_devices``. This matches the "Device ID" register
+    name used by the PCI Local Bus Specification, the Linux kernel and the
+    Redfish ``PCIeFunction`` schema.
+deprecations:
+  - |
+    The ``product_id`` key in each ``pci_devices`` entry reported by the
+    ``pci-devices`` inspection collector is deprecated in favor of
+    ``device_id``. Both keys currently contain the same value;
+    ``product_id`` will be removed in a future release.
