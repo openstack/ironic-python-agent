@@ -1,0 +1,11 @@
+---
+features:
+  - |
+    The ``cpu`` object of the hardware inventory now includes a
+    ``thread_count`` field holding the total number of logical CPUs
+    (hardware threads) across all sockets. Custom hardware managers which
+    do not provide it get the value of ``count``.
+deprecations:
+  - |
+    The ``count`` field of the ``cpu`` object of the hardware inventory is
+    deprecated in favor of ``thread_count``, which has the same meaning.

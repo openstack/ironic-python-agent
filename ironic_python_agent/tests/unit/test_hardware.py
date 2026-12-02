@@ -1264,6 +1264,7 @@ class TestGenericHardwareManager(base.IronicAgentTest):
                          cpus.model_name)
         self.assertEqual('2794.748', cpus.frequency)
         self.assertEqual(8, cpus.count)
+        self.assertEqual(8, cpus.thread_count)
         self.assertEqual(1, cpus.socket_count)
         self.assertEqual('x86_64', cpus.architecture)
         self.assertEqual(['fpu', 'vme', 'de', 'pse', 'tsc'], cpus.flags)
@@ -1290,6 +1291,7 @@ class TestGenericHardwareManager(base.IronicAgentTest):
                          cpus.model_name)
         self.assertEqual('2400.0000', cpus.frequency)
         self.assertEqual(4, cpus.count)
+        self.assertEqual(4, cpus.thread_count)
         self.assertEqual(1, cpus.socket_count)
         self.assertEqual('x86_64', cpus.architecture)
         self.assertEqual(['fpu', 'vme', 'de', 'pse'], cpus.flags)
@@ -1321,6 +1323,7 @@ class TestGenericHardwareManager(base.IronicAgentTest):
             self.assertEqual(str(core_ids[i]), cpu.core_id)
 
         self.assertEqual(8, cpus.count)
+        self.assertEqual(8, cpus.thread_count)
         self.assertEqual(1, cpus.socket_count)
         self.assertEqual('x86_64', cpus.architecture)
         self.assertEqual(['fpu', 'vme', 'de', 'pse', 'tsc'], cpus.flags)
@@ -1344,6 +1347,7 @@ class TestGenericHardwareManager(base.IronicAgentTest):
                          cpus.model_name)
         self.assertEqual('1794.433', cpus.frequency)
         self.assertEqual(12, cpus.count)
+        self.assertEqual(12, cpus.thread_count)
         self.assertEqual('x86_64', cpus.architecture)
         self.assertEqual([], cpus.flags)
 
@@ -1367,6 +1371,7 @@ class TestGenericHardwareManager(base.IronicAgentTest):
                          cpus.model_name)
         self.assertEqual('1794.433', cpus.frequency)
         self.assertEqual(12, cpus.count)
+        self.assertEqual(12, cpus.thread_count)
         self.assertEqual('x86_64', cpus.architecture)
         self.assertEqual([], cpus.flags)
 
@@ -9523,3 +9528,18 @@ class TestExecuteBootCInstall(base.IronicAgentTest):
             pull_secret='secret',
             configdrive=None)
         mock_get_ext.assert_called_once_with('standby')
+
+
+class TestCPU(base.IronicAgentTest):
+
+    def test_thread_count_defaults_to_count(self):
+        cpu = hardware.CPU('fake-cpu', '3000', 8, 'x86_64')
+        self.assertEqual(8, cpu.thread_count)
+        serialized = cpu.serialize()
+        self.assertEqual(8, serialized['count'])
+        self.assertEqual(8, serialized['thread_count'])
+
+    def test_thread_count(self):
+        cpu = hardware.CPU('fake-cpu', '3000', 8, 'x86_64', thread_count=16)
+        self.assertEqual(8, cpu.count)
+        self.assertEqual(16, cpu.serialize()['thread_count'])
