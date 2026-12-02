@@ -1,0 +1,8 @@
+---
+features:
+  - |
+    The ``pci-devices`` inspection collector now includes
+    ``subsystem_vendor_id`` and ``subsystem_id`` keys for each entry in
+    ``pci_devices``, matching the fields reported by Ironic's Redfish
+    inspection. The values are ``None`` when the information is not
+    available for a device.

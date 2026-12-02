@@ -347,8 +347,11 @@ def collect_pci_devices_info(data, failures):
     """Collect a list of PCI devices.
 
     Each PCI device entry in list is a dictionary containing vendor_id and
-    product_id keys, which will be then used by the ironic inspector to
-    distinguish various PCI devices.
+    device_id keys, which will be then used by the ironic inspector to
+    distinguish various PCI devices. When available, subsystem_vendor_id
+    and subsystem_id are also reported. The product_id key is also provided
+    with the same value as device_id, but it is deprecated and will be
+    removed in a future release.
 
     The data is gathered from /sys/bus/pci/devices directory.
 
@@ -402,6 +405,27 @@ def collect_pci_devices_info(data, failures):
                 LOG.warning('Wrong format of PCI revision in PCI '
                             'device %s: %s', subdir, exc)
 
+        pci_subsystem = {}
+        for key, filename in (('subsystem_vendor_id', 'subsystem_vendor'),
+                              ('subsystem_id', 'subsystem_device')):
+            pci_subsystem[key] = None
+            path = os.path.join(pci_devices_path, subdir, filename)
+            if not os.path.isfile(path):
+                continue
+            try:
+                with open(path) as subsystem_file:
+                    pci_subsystem[key] = (
+                        subsystem_file.read().strip().split('x')[1])
+            except IOError as exc:
+                LOG.warning('Failed to gather PCI %s from PCI device %s: %s',
+                            filename, subdir, exc)
+            except IndexError as exc:
+                LOG.warning('Wrong format of PCI %s in PCI device %s: %s',
+                            filename, subdir, exc)
+
+        subsystem_vendor = pci_subsystem['subsystem_vendor_id']
+        subsystem_device = pci_subsystem['subsystem_id']
+
         pci_numa_node_id = None
         pci_numa_path = os.path.join(pci_devices_path, subdir, 'numa_node')
         if os.path.isfile(pci_numa_path):
@@ -416,9 +440,14 @@ def collect_pci_devices_info(data, failures):
             'Found a PCI device with vendor id %s, product id %s, class %s '
             'and revision %s', vendor, device, pci_class, pci_revision)
         pci_devices_info.append({'vendor_id': vendor,
+                                 'device_id': device,
+                                 # NOTE: product_id is deprecated in favor
+                                 # of device_id and will be removed.
                                  'product_id': device,
                                  'class': pci_class,
                                  'revision': pci_revision,
+                                 'subsystem_vendor_id': subsystem_vendor,
+                                 'subsystem_id': subsystem_device,
                                  'bus': subdir,
                                  'numa_node_id': pci_numa_node_id})
 
