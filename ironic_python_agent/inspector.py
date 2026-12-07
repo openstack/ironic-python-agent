@@ -437,8 +437,10 @@ def collect_pci_devices_info(data, failures):
                             'from PCI device %s: %s', subdir, exc)
 
         LOG.debug(
-            'Found a PCI device with vendor id %s, product id %s, class %s '
-            'and revision %s', vendor, device, pci_class, pci_revision)
+            'Found a PCI device with vendor id %s, device id %s, '
+            'subsystem vendor id %s, subsystem id %s, class %s and '
+            'revision %s', vendor, device, subsystem_vendor,
+            subsystem_device, pci_class, pci_revision)
         pci_devices_info.append({'vendor_id': vendor,
                                  'device_id': device,
                                  # NOTE: product_id is deprecated in favor
