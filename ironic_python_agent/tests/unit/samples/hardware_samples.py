@@ -416,6 +416,57 @@ L3 cache:              15360K
 NUMA node0 CPU(s):     0-11
 """
 
+LSCPU_OUTPUT_ARM_CLUSTERS = """
+Architecture:                    aarch64
+CPU op-mode(s):                  32-bit, 64-bit
+Byte Order:                      Little Endian
+CPU(s):                          80
+On-line CPU(s) list:             0-79
+Vendor ID:                       ARM
+Model name:                      Neoverse-N1
+Model:                           1
+Thread(s) per core:              1
+Core(s) per cluster:             80
+Socket(s):                       -
+Cluster(s):                      1
+Stepping:                        r3p1
+CPU max MHz:                     3000.0000
+CPU min MHz:                     1000.0000
+BogoMIPS:                        50.00
+Flags:                           fp asimd evtstrm aes pmull sha1 sha2 crc32
+"""
+
+LSCPU_OUTPUT_ARM_MIXED_CORES = """
+Architecture:            aarch64
+  CPU op-mode(s):        32-bit, 64-bit
+  Byte Order:            Little Endian
+CPU(s):                  6
+  On-line CPU(s) list:   0-5
+Vendor ID:               ARM
+  Model name:            Cortex-A53
+    Model:               4
+    Thread(s) per core:  1
+    Core(s) per cluster: 4
+    Socket(s):           -
+    Cluster(s):          1
+    Stepping:            r0p4
+    CPU max MHz:         1416.0000
+    CPU min MHz:         408.0000
+    BogoMIPS:            48.00
+    Flags:               fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid
+  Model name:            Cortex-A72
+    Model:               2
+    Thread(s) per core:  1
+    Core(s) per cluster: 2
+    Socket(s):           -
+    Cluster(s):          1
+    Stepping:            r0p2
+    CPU max MHz:         1800.0000
+    CPU min MHz:         408.0000
+    BogoMIPS:            48.00
+    Flags:               fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid
+"""
+
 
 PROC_CPUINFO_OUTPUT = """
 processor       : 0

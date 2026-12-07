@@ -909,11 +909,12 @@ class CPUCore(encoding.SerializableComparable):
 
 class CPU(encoding.SerializableComparable):
     serializable_fields = ('model_name', 'frequency', 'count', 'architecture',
-                           'flags', 'socket_count', 'thread_count')
+                           'flags', 'socket_count', 'thread_count',
+                           'core_count')
 
     def __init__(self, model_name, frequency, count, architecture,
                  flags=None, socket_count=None, cpus: List[CPUCore] = None,
-                 thread_count=None):
+                 thread_count=None, core_count=None):
         self.model_name = model_name
         self.frequency = frequency
         # NOTE(cardoe): count is deprecated in favor of thread_count, which
@@ -922,11 +923,24 @@ class CPU(encoding.SerializableComparable):
         #               report it.
         self.count = count
         self.thread_count = count if thread_count is None else thread_count
+        self.core_count = core_count
         self.socket_count = socket_count
         self.architecture = architecture
         self.flags = flags or []
 
         self.cpus = cpus or []
+
+    def serialize(self):
+        """Turn this object into a dict.
+
+        Fields which could not be determined are omitted rather than
+        reported as None.
+        """
+        result = super().serialize()
+        for field in ('socket_count', 'core_count'):
+            if result[field] is None:
+                del result[field]
+        return result
 
 
 class Memory(encoding.SerializableComparable):
@@ -1714,6 +1728,37 @@ class GenericHardwareManager(HardwareManager):
 
         return cpu_info
 
+    @classmethod
+    def _get_core_count(cls, lines):
+        """Get the total number of physical cores from lscpu output.
+
+        :param lines: The output of lscpu.
+        :returns: The total number of physical cores across all sockets,
+            or None if it cannot be determined.
+        """
+        # NOTE(cardoe): lscpu prints one block of topology fields per core
+        #               type on CPUs which mix core types (e.g. ARM
+        #               big.LITTLE). create_cpu_info_dict only keeps the
+        #               last block, so the total cannot be computed from it.
+        key_counts = collections.Counter(
+            line.split(':', 1)[0].strip().lower()
+            for line in lines.split('\n') if line.strip())
+        if any(key_counts[key] > 1
+               for key in ('core(s) per socket', 'socket(s)',
+                           'core(s) per cluster', 'cluster(s)')):
+            return None
+
+        cpu_info = cls.create_cpu_info_dict(lines)
+        # NOTE(cardoe): lscpu on some ARM systems groups cores into
+        #               clusters and reports the socket count as '-'.
+        for per_group, groups in (('core(s) per socket', 'socket(s)'),
+                                  ('core(s) per cluster', 'cluster(s)')):
+            try:
+                return int(cpu_info[per_group]) * int(cpu_info[groups])
+            except (KeyError, ValueError):
+                continue
+        return None
+
     def read_cpu_info(self):
         sections = []
 
@@ -1793,6 +1838,13 @@ class GenericHardwareManager(HardwareManager):
                 'No CPU flags found'
             )
 
+        # NOTE(cardoe): lscpu on some ARM systems reports the socket count
+        #               as '-'.
+        try:
+            socket_count = int(cpu_info.get('socket(s)', 0))
+        except ValueError:
+            socket_count = None
+
         return CPU(
             model_name=cpu_info.get('model name', ''),
             # NOTE(adamcarthur) Current CPU frequency can
@@ -1803,9 +1855,10 @@ class GenericHardwareManager(HardwareManager):
             ),
             count=int(cpu_info.get('cpu(s)', 0)),
             thread_count=int(cpu_info.get('cpu(s)', 0)),
+            core_count=self._get_core_count(lines),
             architecture=cpu_info.get('architecture', ''),
             flags=cpu_info.get('flags', '').split(),
-            socket_count=int(cpu_info.get('socket(s)', 0)),
+            socket_count=socket_count,
             cpus=self.get_cpu_cores()
         )
 
