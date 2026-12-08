@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Fixes writing an image failing with ``Device or resource busy`` when
+    the previous image deployed on the node used LVM and the node is
+    redeployed without cleaning. The agent now removes device-mapper devices
+    (e.g. LVM logical volumes) stacked on top of the target disk before
+    destroying its metadata.
