@@ -348,6 +348,28 @@ class DestroyMetaDataTestCase(base.IronicAgentTest):
         super(DestroyMetaDataTestCase, self).setUp()
         self.dev = 'fake-dev'
         self.node_uuid = "12345678-1234-1234-1234-1234567890abcxyz"
+        patcher = mock.patch.object(disk_utils, 'remove_device_mapper_holders',
+                                    autospec=True)
+        self.mock_remove_dm = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_destroy_disk_metadata_removes_dm_holders_first(self, mock_exec):
+        manager = mock.Mock()
+        manager.attach_mock(self.mock_remove_dm, 'remove_dm')
+        manager.attach_mock(mock_exec, 'execute')
+        mock_exec.side_effect = iter([
+            (None, None),
+            ('512\n', None),
+            ('524288\n', None),
+            (None, None),
+            (None, None),
+            (None, None)])
+        disk_utils.destroy_disk_metadata(self.dev, self.node_uuid)
+        self.assertEqual(
+            [mock.call.remove_dm(self.dev),
+             mock.call.execute('wipefs', '--force', '--all', 'fake-dev',
+                               use_standard_locale=True)],
+            manager.mock_calls[:2])
 
     def test_destroy_disk_metadata_4096(self, mock_exec):
         mock_exec.side_effect = iter([
@@ -486,6 +508,105 @@ class DestroyMetaDataTestCase(base.IronicAgentTest):
             (None, None)])
         disk_utils.destroy_disk_metadata(self.dev, self.node_uuid)
         mock_exec.assert_has_calls(expected_calls)
+
+
+@mock.patch.object(utils, 'execute', autospec=True)
+class RemoveDeviceMapperHoldersTestCase(base.IronicAgentTest):
+
+    def setUp(self):
+        super(RemoveDeviceMapperHoldersTestCase, self).setUp()
+        self.dev = '/dev/sda'
+        self.lsblk_call = mock.call('lsblk', self.dev, '--pairs', '--bytes',
+                                    '--ascii', '--output', 'NAME,TYPE',
+                                    use_standard_locale=True)
+
+    def _dmsetup_call(self, holder):
+        return mock.call('dmsetup', 'remove', '--retry', holder,
+                         use_standard_locale=True)
+
+    def test_no_holders(self, mock_exec):
+        mock_exec.return_value = ('NAME="sda" TYPE="disk"\n'
+                                  'NAME="sda1" TYPE="part"\n'
+                                  'NAME="sda2" TYPE="part"\n', '')
+        disk_utils.remove_device_mapper_holders(self.dev)
+        self.assertEqual([self.lsblk_call], mock_exec.call_args_list)
+
+    def test_lvm_holders(self, mock_exec):
+        mock_exec.side_effect = [
+            ('NAME="sda" TYPE="disk"\n'
+             'NAME="sda1" TYPE="part"\n'
+             'NAME="sda2" TYPE="part"\n'
+             'NAME="vg0-root" TYPE="lvm"\n'
+             'NAME="sda3" TYPE="part"\n'
+             'NAME="vg0-var" TYPE="lvm"\n', ''),
+            ('', ''),
+            ('', '')]
+        disk_utils.remove_device_mapper_holders(self.dev)
+        self.assertEqual([self.lsblk_call,
+                          self._dmsetup_call('vg0-var'),
+                          self._dmsetup_call('vg0-root')],
+                         mock_exec.call_args_list)
+
+    def test_stacked_holders(self, mock_exec):
+        mock_exec.side_effect = [
+            ('NAME="sda" TYPE="disk"\n'
+             'NAME="sda1" TYPE="part"\n'
+             'NAME="vg0-root" TYPE="lvm"\n'
+             'NAME="root_crypt" TYPE="crypt"\n', ''),
+            ('', ''),
+            ('', '')]
+        disk_utils.remove_device_mapper_holders(self.dev)
+        self.assertEqual([self.lsblk_call,
+                          self._dmsetup_call('root_crypt'),
+                          self._dmsetup_call('vg0-root')],
+                         mock_exec.call_args_list)
+
+    def test_duplicate_holders(self, mock_exec):
+        # A logical volume spanning two partitions is listed twice
+        mock_exec.side_effect = [
+            ('NAME="sda" TYPE="disk"\n'
+             'NAME="sda1" TYPE="part"\n'
+             'NAME="vg0-root" TYPE="lvm"\n'
+             'NAME="sda2" TYPE="part"\n'
+             'NAME="vg0-root" TYPE="lvm"\n', ''),
+            ('', '')]
+        disk_utils.remove_device_mapper_holders(self.dev)
+        self.assertEqual([self.lsblk_call,
+                          self._dmsetup_call('vg0-root')],
+                         mock_exec.call_args_list)
+
+    def test_mpath_not_removed(self, mock_exec):
+        mock_exec.return_value = ('NAME="sda" TYPE="disk"\n'
+                                  'NAME="mpatha" TYPE="mpath"\n'
+                                  'NAME="mpatha1" TYPE="part"\n', '')
+        disk_utils.remove_device_mapper_holders(self.dev)
+        self.assertEqual([self.lsblk_call], mock_exec.call_args_list)
+
+    def test_dmsetup_not_found(self, mock_exec):
+        mock_exec.side_effect = [
+            ('NAME="sda" TYPE="disk"\n'
+             'NAME="sda1" TYPE="part"\n'
+             'NAME="vg0-root" TYPE="lvm"\n'
+             'NAME="vg0-var" TYPE="lvm"\n', ''),
+            FileNotFoundError]
+        disk_utils.remove_device_mapper_holders(self.dev)
+        self.assertEqual([self.lsblk_call,
+                          self._dmsetup_call('vg0-var')],
+                         mock_exec.call_args_list)
+
+    def test_dmsetup_fails(self, mock_exec):
+        mock_exec.side_effect = [
+            ('NAME="sda" TYPE="disk"\n'
+             'NAME="sda1" TYPE="part"\n'
+             'NAME="vg0-root" TYPE="lvm"\n'
+             'NAME="vg0-var" TYPE="lvm"\n', ''),
+            processutils.ProcessExecutionError,
+            ('', '')]
+        disk_utils.remove_device_mapper_holders(self.dev)
+        self.assertEqual([self.lsblk_call,
+                          self._dmsetup_call('vg0-var'),
+                          self._dmsetup_call('vg0-root')],
+                         mock_exec.call_args_list)
 
 
 @mock.patch.object(utils, 'execute', autospec=True)

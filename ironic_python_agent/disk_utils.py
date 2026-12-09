@@ -518,6 +518,42 @@ def get_dev_sector_size(dev):
     return int(sect_sz)
 
 
+def remove_device_mapper_holders(dev):
+    """Remove device-mapper devices stacked on top of a block device.
+
+    Device-mapper devices (e.g. LVM logical volumes) activated from a
+    previously deployed image hold the underlying partitions open, which
+    prevents writing a new image to the device.
+
+    :param dev: Path for the device to work on.
+    """
+    devices = list(utils.parse_device_tags(
+        _lsblk(dev, fields=['NAME', 'TYPE'])))
+    holders = []
+    # The first entry is the device itself. For device-mapper devices
+    # NAME is the mapping name, which is what dmsetup expects.
+    for device in devices[1:]:
+        holder = device['NAME']
+        if device['TYPE'] in ('lvm', 'crypt') and holder not in holders:
+            holders.append(holder)
+
+    # Remove the top-most devices first
+    for holder in reversed(holders):
+        LOG.info('Removing device-mapper device %(holder)s holding '
+                 '%(dev)s', {'holder': holder, 'dev': dev})
+        try:
+            utils.execute('dmsetup', 'remove', '--retry', holder,
+                          use_standard_locale=True)
+        except FileNotFoundError:
+            LOG.debug('dmsetup has not been found, skipping device-mapper '
+                      'cleanup for %s', dev)
+            return
+        except processutils.ProcessExecutionError as e:
+            LOG.warning('Failed to remove device-mapper device %(holder)s '
+                        'holding %(dev)s: %(err)s',
+                        {'holder': holder, 'dev': dev, 'err': e})
+
+
 def destroy_disk_metadata(dev, node_uuid):
     """Destroy metadata structures on node's disk.
 
@@ -531,6 +567,10 @@ def destroy_disk_metadata(dev, node_uuid):
     # https://bugs.launchpad.net/ironic/+bug/1317647
     LOG.debug("Start destroy disk metadata for node %(node)s.",
               {'node': node_uuid})
+    # NOTE(mnasiadka): Device-mapper devices activated from the previous
+    # image (e.g. LVM) need to be removed before the partition table is
+    # wiped, otherwise they keep holding the device busy.
+    remove_device_mapper_holders(dev)
     try:
         utils.execute('wipefs', '--force', '--all', dev,
                       use_standard_locale=True)
