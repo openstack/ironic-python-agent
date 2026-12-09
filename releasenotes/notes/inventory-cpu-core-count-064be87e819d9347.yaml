@@ -1,0 +1,13 @@
+---
+features:
+  - |
+    The ``cpu`` object of the hardware inventory now includes a
+    ``core_count`` field holding the total number of physical cores across
+    all sockets, as reported by ``lscpu``. It is omitted if the number of
+    cores could not be determined, which includes CPUs that mix core types
+    such as ARM big.LITTLE systems.
+fixes:
+  - |
+    Fixes CPU inspection failing on systems where ``lscpu`` reports the
+    socket count as ``-``, as on some ARM systems. The ``socket_count``
+    field of the ``cpu`` object is now omitted on such systems.

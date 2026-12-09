@@ -1265,6 +1265,7 @@ class TestGenericHardwareManager(base.IronicAgentTest):
         self.assertEqual('2794.748', cpus.frequency)
         self.assertEqual(8, cpus.count)
         self.assertEqual(8, cpus.thread_count)
+        self.assertEqual(8, cpus.core_count)
         self.assertEqual(1, cpus.socket_count)
         self.assertEqual('x86_64', cpus.architecture)
         self.assertEqual(['fpu', 'vme', 'de', 'pse', 'tsc'], cpus.flags)
@@ -1292,6 +1293,7 @@ class TestGenericHardwareManager(base.IronicAgentTest):
         self.assertEqual('2400.0000', cpus.frequency)
         self.assertEqual(4, cpus.count)
         self.assertEqual(4, cpus.thread_count)
+        self.assertEqual(4, cpus.core_count)
         self.assertEqual(1, cpus.socket_count)
         self.assertEqual('x86_64', cpus.architecture)
         self.assertEqual(['fpu', 'vme', 'de', 'pse'], cpus.flags)
@@ -1324,11 +1326,45 @@ class TestGenericHardwareManager(base.IronicAgentTest):
 
         self.assertEqual(8, cpus.count)
         self.assertEqual(8, cpus.thread_count)
+        self.assertEqual(8, cpus.core_count)
         self.assertEqual(1, cpus.socket_count)
         self.assertEqual('x86_64', cpus.architecture)
         self.assertEqual(['fpu', 'vme', 'de', 'pse', 'tsc'], cpus.flags)
 
         self.assertEqual(["WARNING:root:Test Placeholder"], cm.output)
+
+    @mock.patch("builtins.open", new_callable=mock.mock_open)
+    @mock.patch.object(utils, 'execute', autospec=True)
+    def test_get_cpus_arm_clusters(self, mocked_execute, mocked_open):
+        mocked_execute.side_effect = [(hws.LSCPU_OUTPUT_ARM_CLUSTERS, '')]
+        mocked_open.side_effect = [
+            mock.mock_open(read_data=hws.PROC_CPUINFO_OUTPUT).return_value,
+        ]
+
+        cpus = self.hardware.get_cpus()
+
+        self.assertEqual('Neoverse-N1', cpus.model_name)
+        self.assertEqual('3000.0000', cpus.frequency)
+        self.assertEqual(80, cpus.thread_count)
+        self.assertEqual(80, cpus.core_count)
+        self.assertIsNone(cpus.socket_count)
+        self.assertEqual('aarch64', cpus.architecture)
+        self.assertNotIn('socket_count', cpus.serialize())
+
+    @mock.patch("builtins.open", new_callable=mock.mock_open)
+    @mock.patch.object(utils, 'execute', autospec=True)
+    def test_get_cpus_arm_mixed_cores(self, mocked_execute, mocked_open):
+        mocked_execute.side_effect = [(hws.LSCPU_OUTPUT_ARM_MIXED_CORES, '')]
+        mocked_open.side_effect = [
+            mock.mock_open(read_data=hws.PROC_CPUINFO_OUTPUT).return_value,
+        ]
+
+        cpus = self.hardware.get_cpus()
+
+        self.assertEqual(6, cpus.thread_count)
+        self.assertIsNone(cpus.core_count)
+        self.assertIsNone(cpus.socket_count)
+        self.assertEqual('aarch64', cpus.architecture)
 
     @mock.patch("builtins.open", new_callable=mock.mock_open)
     @mock.patch.object(utils, 'execute', autospec=True)
@@ -1348,6 +1384,7 @@ class TestGenericHardwareManager(base.IronicAgentTest):
         self.assertEqual('1794.433', cpus.frequency)
         self.assertEqual(12, cpus.count)
         self.assertEqual(12, cpus.thread_count)
+        self.assertEqual(6, cpus.core_count)
         self.assertEqual('x86_64', cpus.architecture)
         self.assertEqual([], cpus.flags)
 
@@ -1372,6 +1409,7 @@ class TestGenericHardwareManager(base.IronicAgentTest):
         self.assertEqual('1794.433', cpus.frequency)
         self.assertEqual(12, cpus.count)
         self.assertEqual(12, cpus.thread_count)
+        self.assertEqual(6, cpus.core_count)
         self.assertEqual('x86_64', cpus.architecture)
         self.assertEqual([], cpus.flags)
 
@@ -9543,3 +9581,40 @@ class TestCPU(base.IronicAgentTest):
         cpu = hardware.CPU('fake-cpu', '3000', 8, 'x86_64', thread_count=16)
         self.assertEqual(8, cpu.count)
         self.assertEqual(16, cpu.serialize()['thread_count'])
+
+    def test_unknown_fields_omitted(self):
+        cpu = hardware.CPU('fake-cpu', '3000', 8, 'x86_64')
+        self.assertIsNone(cpu.core_count)
+        self.assertIsNone(cpu.socket_count)
+        serialized = cpu.serialize()
+        self.assertNotIn('core_count', serialized)
+        self.assertNotIn('socket_count', serialized)
+
+    def test_core_count(self):
+        cpu = hardware.CPU('fake-cpu', '3000', 8, 'x86_64', core_count=4)
+        self.assertEqual(4, cpu.serialize()['core_count'])
+
+
+class TestGetCoreCount(base.IronicAgentTest):
+
+    def _get_core_count(self, lines):
+        return hardware.GenericHardwareManager._get_core_count(lines)
+
+    def test_sockets(self):
+        lines = 'Core(s) per socket: 16\nSocket(s): 2\n'
+        self.assertEqual(32, self._get_core_count(lines))
+
+    def test_clusters(self):
+        self.assertEqual(
+            80, self._get_core_count(hws.LSCPU_OUTPUT_ARM_CLUSTERS))
+
+    def test_mixed_core_types(self):
+        self.assertIsNone(
+            self._get_core_count(hws.LSCPU_OUTPUT_ARM_MIXED_CORES))
+
+    def test_unknown(self):
+        self.assertIsNone(self._get_core_count('Core(s) per socket: 16\n'))
+
+    def test_not_a_number(self):
+        lines = 'Core(s) per socket: -\nSocket(s): -\n'
+        self.assertIsNone(self._get_core_count(lines))
