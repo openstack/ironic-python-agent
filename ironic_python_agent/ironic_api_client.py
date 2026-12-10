@@ -30,7 +30,6 @@ from ironic_python_agent import version
 CONF = cfg.CONF
 LOG = log.getLogger(__name__)
 
-AGENT_VERSION_IRONIC_VERSION = (1, 36)
 AGENT_TOKEN_IRONIC_VERSION = (1, 62)
 AGENT_VERIFY_CA_IRONIC_VERSION = (1, 68)
 # NOTE(dtantsur): change this constant every time you add support for more
@@ -108,7 +107,7 @@ class APIClient(object):
     def _get_ironic_api_version_header(self, version=None):
         if version is None:
             ironic_version = self._get_ironic_api_version()
-            version = min(ironic_version, AGENT_TOKEN_IRONIC_VERSION)
+            version = min(ironic_version, MIN_IRONIC_VERSION)
         return {'X-OpenStack-Ironic-API-Version': '%d.%d' % version}
 
     def _get_ironic_api_version(self):
@@ -167,16 +166,16 @@ class APIClient(object):
                   generated_cert=None):
         path = self.heartbeat_api.format(uuid=uuid)
 
-        data = {'callback_url': self._get_agent_url(advertise_address,
-                                                    advertise_protocol)}
-
         api_ver = self._get_ironic_api_version()
+        if api_ver < MIN_IRONIC_VERSION:
+            LOG.error("Unsupported Ironic API version %s. Using %s instead",
+                      api_ver, MIN_IRONIC_VERSION)
+            api_ver = MIN_IRONIC_VERSION
 
-        if api_ver >= AGENT_TOKEN_IRONIC_VERSION:
-            data['agent_token'] = self.agent_token
-
-        if api_ver >= AGENT_VERSION_IRONIC_VERSION:
-            data['agent_version'] = version.__version__
+        data = {'callback_url': self._get_agent_url(advertise_address,
+                                                    advertise_protocol),
+                'agent_token': self.agent_token,
+                'agent_version': version.__version__}
 
         if api_ver >= AGENT_VERIFY_CA_IRONIC_VERSION and generated_cert:
             data['agent_verify_ca'] = generated_cert

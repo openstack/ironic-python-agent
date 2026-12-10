@@ -1,0 +1,5 @@
+---
+upgrade:
+  - |
+    Drop any support for Ironic API versions less than 1.62. IPA can no longer
+    work without agent token, so 1.62 is the minimum required version anyway.

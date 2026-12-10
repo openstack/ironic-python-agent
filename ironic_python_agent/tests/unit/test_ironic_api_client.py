@@ -50,6 +50,7 @@ class TestBaseIronicPythonAgent(base.IronicAgentTest):
         self.api_client = ironic_api_client.APIClient(API_URL)
         self.api_client._ironic_api_version = (
             ironic_api_client.MIN_IRONIC_VERSION)
+        self.api_client.agent_token = 'magical'
         self.hardware_info = {
             'interfaces': [
                 hardware.NetworkInterface(
@@ -130,7 +131,7 @@ class TestBaseIronicPythonAgent(base.IronicAgentTest):
         self.api_client.session.request = mock.Mock()
         self.api_client.session.request.return_value = response
         self.api_client._ironic_api_version = (
-            ironic_api_client.AGENT_VERSION_IRONIC_VERSION)
+            ironic_api_client.MIN_IRONIC_VERSION)
 
         self.api_client.heartbeat(
             uuid='deadbeef-dabb-ad00-b105-f00d00bab10c',
@@ -148,8 +149,9 @@ class TestBaseIronicPythonAgent(base.IronicAgentTest):
         self.assertEqual(API_URL + heartbeat_path, request_args[1])
         expected_data = {
             'callback_url': 'http://192.0.2.1:9999',
+            'agent_token': 'magical',
             'agent_version': version.__version__}
-        self.assertEqual(json.dumps(expected_data), data)
+        self.assertEqual(expected_data, json.loads(data))
 
     def test_successful_heartbeat_ip6(self):
         response = FakeResponse(status_code=202)
@@ -157,7 +159,7 @@ class TestBaseIronicPythonAgent(base.IronicAgentTest):
         self.api_client.session.request = mock.Mock()
         self.api_client.session.request.return_value = response
         self.api_client._ironic_api_version = (
-            ironic_api_client.AGENT_VERSION_IRONIC_VERSION)
+            ironic_api_client.MIN_IRONIC_VERSION)
 
         self.api_client.heartbeat(
             uuid='deadbeef-dabb-ad00-b105-f00d00bab10c',
@@ -171,33 +173,9 @@ class TestBaseIronicPythonAgent(base.IronicAgentTest):
         self.assertEqual(API_URL + heartbeat_path, request_args[1])
         expected_data = {
             'callback_url': 'http://[fc00:1111::4]:9999',
-            'agent_version': version.__version__}
-        self.assertEqual(json.dumps(expected_data), data)
-
-    def test_successful_heartbeat_with_token(self):
-        response = FakeResponse(status_code=202)
-
-        self.api_client.session.request = mock.Mock()
-        self.api_client.session.request.return_value = response
-        self.api_client._ironic_api_version = (
-            ironic_api_client.AGENT_TOKEN_IRONIC_VERSION)
-        self.api_client.agent_token = 'magical'
-
-        self.api_client.heartbeat(
-            uuid='deadbeef-dabb-ad00-b105-f00d00bab10c',
-            advertise_address=('192.0.2.1', '9999')
-        )
-
-        heartbeat_path = 'v1/heartbeat/deadbeef-dabb-ad00-b105-f00d00bab10c'
-        request_args = self.api_client.session.request.call_args[0]
-        data = self.api_client.session.request.call_args[1]['data']
-        self.assertEqual('POST', request_args[0])
-        self.assertEqual(API_URL + heartbeat_path, request_args[1])
-        expected_data = {
-            'callback_url': 'http://192.0.2.1:9999',
             'agent_token': 'magical',
             'agent_version': version.__version__}
-        self.assertEqual(json.dumps(expected_data), data)
+        self.assertEqual(expected_data, json.loads(data))
 
     def test_heartbeat_agent_version_unsupported(self):
         response = FakeResponse(status_code=202)
@@ -217,8 +195,14 @@ class TestBaseIronicPythonAgent(base.IronicAgentTest):
         self.assertEqual('POST', request_args[0])
         self.assertEqual(API_URL + heartbeat_path, request_args[1])
         expected_data = {
-            'callback_url': 'http://[fc00:1111::4]:9999'}
-        self.assertEqual(json.dumps(expected_data), data)
+            'callback_url': 'http://[fc00:1111::4]:9999',
+            'agent_version': version.__version__,
+            'agent_token': 'magical'}
+        self.assertEqual(expected_data, json.loads(data))
+        headers = self.api_client.session.request.call_args[1]['headers']
+        self.assertEqual(
+            '%d.%d' % ironic_api_client.MIN_IRONIC_VERSION,
+            headers['X-OpenStack-Ironic-API-Version'])
 
     def test_successful_heartbeat_with_verify_ca(self):
         response = FakeResponse(status_code=202)
@@ -227,7 +211,6 @@ class TestBaseIronicPythonAgent(base.IronicAgentTest):
         self.api_client.session.request.return_value = response
         self.api_client._ironic_api_version = (
             ironic_api_client.AGENT_VERIFY_CA_IRONIC_VERSION)
-        self.api_client.agent_token = 'magical'
 
         self.api_client.heartbeat(
             uuid='deadbeef-dabb-ad00-b105-f00d00bab10c',
