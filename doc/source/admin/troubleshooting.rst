@@ -52,15 +52,15 @@ The dynamic-login element allows the operator to change the root password or
 SSH key dynamically when the image boots. Kernel command line parameters
 are used to do this.
 
-Generate a password hash with following command:
+Generate a password hash and base64 encode it with the following command:
 
 .. code-block:: console
 
-    $ openssl passwd -6 -stdin | sed 's/\$/\$\$/g'
+    $ openssl passwd -6 -stdin | base64 -w0
 
-Add ``rootpwd="<openssl output>"`` value or add ``sshkey="<ssh public key>"``
-on the ``kernel_append_params``
-setting in the Ironic configuration file (``/etc/ironic/ironic.conf``).
+Add ``sshkey="<ssh public key>"`` or ``rootpwd=<base64 output>``, or both,
+to the ``kernel_append_params`` setting in the Ironic configuration file
+(``/etc/ironic/ironic.conf``).
 Restart the ironic-conductor e.g. with
 
 .. code-block:: console
@@ -69,10 +69,18 @@ Restart the ironic-conductor e.g. with
 
 .. warning::
 
-   * The ``sed`` command is used to escape the ``$`` symbols in the
-     configuration file.
+   * The password hash is base64 encoded so that it contains no ``$``,
+     which ``ironic.conf`` would need escaped as ``$$``. GRUB, which boots
+     the agent over virtual media, also expands ``$`` even inside
+     quotation marks, so an unencoded hash arrives mangled.
 
-   * The quotation marks around the value are mandatory.
+   * The quotation marks around the ``sshkey`` value are mandatory because
+     it contains spaces.
+
+   * With older diskimage-builder releases, put ``sshkey`` before
+     ``rootpwd`` when booting through GRUB. GRUB quotes the whole
+     ``sshkey`` argument, which those releases misread when it follows
+     ``rootpwd``.
 
    * Only 1 password or 1 SSH key is supported.
 
