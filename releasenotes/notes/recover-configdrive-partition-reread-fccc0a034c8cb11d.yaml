@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Recovers config-drive partition creation when ``parted`` writes the
+    partition table but fails to notify the kernel because a partition is
+    temporarily busy. The agent settles udev and retries the partition-table
+    probe without repeating partition creation. Deployment still fails if
+    probing fails or exactly one new partition cannot be identified.
