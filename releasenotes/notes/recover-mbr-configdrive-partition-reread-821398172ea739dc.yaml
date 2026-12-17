@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    Recovers config drive partition creation on MBR disks when ``parted``
+    writes the partition table but cannot notify the kernel of the change.
+    The agent settles udev and retries the partition-table probe without
+    repeating partition creation, then verifies that exactly one partition
+    was added before continuing. GPT partition creation is unchanged.
+    See `bug 2193394 <https://bugs.launchpad.net/ironic-python-agent/+bug/2193394>`_
+    for details.
