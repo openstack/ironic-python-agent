@@ -432,8 +432,24 @@ def create_config_drive_partition(node_uuid, device, configdrive):
             # For MBR, "primary" is the partition type. For GPT, parted
             # treats it as the partition name, while "fat32" selects the
             # filesystem-specific GPT type instead of sgdisk's old default.
-            utils.execute('parted', '-a', 'optimal', '-s', '--', device,
-                          'mkpart', 'primary', 'fat32', startlimit, endlimit)
+            try:
+                utils.execute('parted', '-a', 'optimal', '-s', '--', device,
+                              'mkpart', 'primary', 'fat32', startlimit,
+                              endlimit, use_standard_locale=True)
+            except processutils.ProcessExecutionError as exc:
+                if (exc.exit_code != 1
+                        or 'have been written, but we have been unable to '
+                        'inform the kernel of the change' not in
+                        (exc.stderr or '')):
+                    raise
+                # The table is already written. Retrying mkpart could create
+                # another partition, so retry only the kernel notification.
+                LOG.warning('Partition table written on %(dev)s, but kernel '
+                            'notification failed; probing partitions again',
+                            {'dev': device})
+                disk_utils.udev_settle()
+                if not disk_utils.partprobe(device):
+                    raise
             # Trigger device rescan
             disk_utils.trigger_device_rescan(device)
 

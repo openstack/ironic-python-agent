@@ -709,7 +709,8 @@ class CreateConfigDriveTestCases(base.IronicAgentTest):
                                                       config_url)
         mock_execute.assert_has_calls([
             mock.call('parted', '-a', 'optimal', '-s', '--', self.dev,
-                      'mkpart', 'primary', 'fat32', '-64MiB', '-0'),
+                      'mkpart', 'primary', 'fat32', '-64MiB', '-0',
+                      use_standard_locale=True),
             mock.call('sync'),
             mock.call('udevadm', 'settle'),
             mock.call('partprobe', self.dev, attempts=10),
@@ -772,7 +773,8 @@ class CreateConfigDriveTestCases(base.IronicAgentTest):
                                                       config_url)
         mock_execute.assert_has_calls([
             mock.call('parted', '-a', 'optimal', '-s', '--', self.dev,
-                      'mkpart', 'primary', 'fat32', '-64MiB', '-0'),
+                      'mkpart', 'primary', 'fat32', '-64MiB', '-0',
+                      use_standard_locale=True),
             mock.call('sync'),
             mock.call('udevadm', 'settle'),
             mock.call('partprobe', self.dev, attempts=10),
@@ -840,7 +842,8 @@ class CreateConfigDriveTestCases(base.IronicAgentTest):
                                                       config_url)
         mock_execute.assert_has_calls([
             mock.call('parted', '-a', 'optimal', '-s', '--', self.dev,
-                      'mkpart', 'primary', 'fat32', '-64MiB', '-0'),
+                      'mkpart', 'primary', 'fat32', '-64MiB', '-0',
+                      use_standard_locale=True),
             mock.call('sync'),
             mock.call('udevadm', 'settle'),
             mock.call('partprobe', self.dev, attempts=10),
@@ -938,13 +941,13 @@ class CreateConfigDriveTestCases(base.IronicAgentTest):
             parted_call = mock.call('parted', '-a', 'optimal', '-s',
                                     '--', self.dev, 'mkpart',
                                     'primary', 'fat32', 2097087,
-                                    2097151)
+                                    2097151, use_standard_locale=True)
         else:
             self.assertEqual(0, mock_log.call_count)
             parted_call = mock.call('parted', '-a', 'optimal', '-s',
                                     '--', self.dev, 'mkpart',
                                     'primary', 'fat32', '-64MiB',
-                                    '-0')
+                                    '-0', use_standard_locale=True)
         mock_execute.assert_has_calls([
             parted_call,
             mock.call('sync'),
@@ -1047,7 +1050,7 @@ class CreateConfigDriveTestCases(base.IronicAgentTest):
         mock_execute.assert_has_calls([
             mock.call('parted', '-a', 'optimal', '-s', '--',
                       self.dev, 'mkpart', 'primary',
-                      'fat32', '-64MiB', '-0'),
+                      'fat32', '-64MiB', '-0', use_standard_locale=True),
             mock.call('sync'),
             mock.call('udevadm', 'settle'),
             mock.call('partprobe', self.dev, attempts=10),
@@ -1119,7 +1122,8 @@ class CreateConfigDriveTestCases(base.IronicAgentTest):
         mock_get_configdrive.assert_called_with(config_url, self.node_uuid)
         mock_execute.assert_called_with('parted', '-a', 'optimal', '-s', '--',
                                         self.dev, 'mkpart', 'primary',
-                                        'fat32', '-64MiB', '-0')
+                                        'fat32', '-64MiB', '-0',
+                                        use_standard_locale=True)
         self.assertEqual(1, mock_list_partitions.call_count)
         mock_fix_gpt_partition.assert_called_with(self.dev, self.node_uuid)
         mock_table_type.assert_called_with(self.dev)
@@ -1241,6 +1245,111 @@ class CreateConfigDriveTestCases(base.IronicAgentTest):
         mock_fix_gpt_partition.assert_called_with(self.dev, self.node_uuid)
         mock_table_type.assert_called_with(self.dev)
         mock_count.assert_called_once_with(self.dev)
+
+
+class CreateConfigDriveRereadTestCases(base.IronicAgentTest):
+
+    def setUp(self):
+        super().setUp()
+        for module, names in (
+                (partition_utils, ('get_labelled_partition', 'get_configdrive',
+                                   '_does_config_drive_work')),
+                (disk_utils, ('fix_gpt_partition', 'list_partitions',
+                              'get_partition_table_type',
+                              'trigger_device_rescan', 'udev_settle',
+                              'partprobe', 'dd')),
+                (utils, ('execute', 'unlink_without_raise'))):
+            for name in names:
+                patcher = mock.patch.object(module, name, autospec=True)
+                self.addCleanup(patcher.stop)
+                setattr(self, 'mock_' + name, patcher.start())
+
+        self.mock_get_labelled_partition.return_value = None
+        self.mock_get_configdrive.return_value = (1, '/tmp/configdrive')
+        self.mock_get_partition_table_type.return_value = 'gpt'
+        self.mock_list_partitions.side_effect = [
+            [{'number': 1}, {'number': 15}],
+            [{'number': 1}, {'number': 2}, {'number': 15}]]
+        self.mock_partprobe.return_value = True
+        self.mock_trigger_device_rescan.return_value = True
+        self.mock__does_config_drive_work.return_value = True
+        self.parted_error = processutils.ProcessExecutionError(
+            exit_code=1, stderr=(
+                'Error: Partition(s) 15 on /dev/fake have been written, but '
+                'we have been unable to inform the kernel of the change, '
+                'probably because it/they are in use.'))
+
+        def execute(*args, **kwargs):
+            if args[0] == 'parted':
+                raise self.parted_error
+            return '', ''
+
+        self.mock_execute.side_effect = execute
+
+    def test_recovers_kernel_notification_failure(self):
+        partition_utils.create_config_drive_partition(
+            'node-uuid', '/dev/fake', 'configdrive')
+
+        self.mock_execute.assert_any_call(
+            'parted', '-a', 'optimal', '-s', '--', '/dev/fake',
+            'mkpart', 'primary', 'fat32', '-64MiB', '-0',
+            use_standard_locale=True)
+        self.assertEqual(1, sum(call.args[0] == 'parted'
+                                for call in self.mock_execute.call_args_list))
+        self.mock_partprobe.assert_called_once_with('/dev/fake')
+        self.mock_udev_settle.assert_called()
+        self.mock_trigger_device_rescan.assert_called_once_with('/dev/fake')
+        self.mock_dd.assert_called_once_with('/tmp/configdrive', '/dev/fake2')
+        self.mock_unlink_without_raise.assert_called_once_with(
+            '/tmp/configdrive')
+
+    def test_failed_probe_aborts(self):
+        self.mock_partprobe.return_value = False
+
+        self.assertRaises(errors.DeploymentError,
+                          partition_utils.create_config_drive_partition,
+                          'node-uuid', '/dev/fake', 'configdrive')
+
+        self.mock_trigger_device_rescan.assert_not_called()
+        self.mock_dd.assert_not_called()
+
+    def test_other_partitioning_errors_abort(self):
+        self.parted_error = processutils.ProcessExecutionError(
+            exit_code=1, stderr='Error: No space left on device')
+
+        self.assertRaises(errors.DeploymentError,
+                          partition_utils.create_config_drive_partition,
+                          'node-uuid', '/dev/fake', 'configdrive')
+
+        self.mock_partprobe.assert_not_called()
+        self.mock_trigger_device_rescan.assert_not_called()
+        self.mock_dd.assert_not_called()
+
+    def test_missing_new_partition_aborts(self):
+        self.mock_list_partitions.side_effect = [
+            [{'number': 1}, {'number': 15}],
+            [{'number': 1}, {'number': 15}]]
+
+        self.assertRaises(errors.DeploymentError,
+                          partition_utils.create_config_drive_partition,
+                          'node-uuid', '/dev/fake', 'configdrive')
+
+        self.mock_partprobe.assert_called_once_with('/dev/fake')
+        self.mock_trigger_device_rescan.assert_called_once_with('/dev/fake')
+        self.mock_dd.assert_not_called()
+
+    def test_multiple_new_partitions_abort(self):
+        self.mock_list_partitions.side_effect = [
+            [{'number': 1}, {'number': 15}],
+            [{'number': 1}, {'number': 2}, {'number': 3}, {'number': 15}]]
+
+        self.assertRaises(errors.DeploymentError,
+                          partition_utils.create_config_drive_partition,
+                          'node-uuid', '/dev/fake', 'configdrive')
+
+        self.mock_partprobe.assert_called_once_with('/dev/fake')
+        self.mock_trigger_device_rescan.assert_called_once_with('/dev/fake')
+        self.mock_dd.assert_not_called()
 
 
 # NOTE(TheJulia): trigger_device_rescan is systemwide thus pointless
