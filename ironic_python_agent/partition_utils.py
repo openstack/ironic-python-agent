@@ -429,6 +429,9 @@ def create_config_drive_partition(node_uuid, device, configdrive):
                                   - MAX_CONFIG_DRIVE_SIZE_MB - 1)
                     endlimit = MAX_DISK_SIZE_MB_SUPPORTED_BY_MBR - 1
 
+            # Let pending udev probes finish before updating the table to
+            # reduce the chance of partitions being in use by the kernel.
+            disk_utils.udev_settle()
             # For MBR, "primary" is the partition type. For GPT, parted
             # treats it as the partition name, while "fat32" selects the
             # filesystem-specific GPT type instead of sgdisk's old default.

@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Waits for pending udev events before creating a config drive partition
+    on a whole-disk image, reducing the chance of a partition-table kernel
+    notification failure caused by partitions being temporarily in use.
+    See `bug 2193394 <https://bugs.launchpad.net/ironic-python-agent/+bug/2193394>`_
+    for details.

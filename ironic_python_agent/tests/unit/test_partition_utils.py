@@ -708,6 +708,7 @@ class CreateConfigDriveTestCases(base.IronicAgentTest):
         partition_utils.create_config_drive_partition(self.node_uuid, self.dev,
                                                       config_url)
         mock_execute.assert_has_calls([
+            mock.call('udevadm', 'settle'),
             mock.call('parted', '-a', 'optimal', '-s', '--', self.dev,
                       'mkpart', 'primary', 'fat32', '-64MiB', '-0',
                       use_standard_locale=True),
@@ -1297,7 +1298,7 @@ class CreateConfigDriveRereadTestCases(base.IronicAgentTest):
         self.assertEqual(1, sum(call.args[0] == 'parted'
                                 for call in self.mock_execute.call_args_list))
         self.mock_partprobe.assert_called_once_with('/dev/fake')
-        self.mock_udev_settle.assert_called()
+        self.assertEqual(3, self.mock_udev_settle.call_count)
         self.mock_trigger_device_rescan.assert_called_once_with('/dev/fake')
         self.mock_dd.assert_called_once_with('/tmp/configdrive', '/dev/fake2')
         self.mock_unlink_without_raise.assert_called_once_with(
